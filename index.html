@@ -1,14 +1,24 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>See the 1M Queens</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #222; color: #eee; font-family: sans-serif; }
-        canvas { display: block; cursor: grab; }
-        canvas:active { cursor: grabbing; }
-        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #222;
+            color: #eee;
+            font-family: sans-serif;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
         #ui-layer {
             position: absolute;
             top: 10px;
@@ -16,14 +26,23 @@
             background: rgba(0, 0, 0, 0.8);
             padding: 15px;
             border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
             pointer-events: auto;
             max-width: 300px;
         }
 
-        h1 { margin: 0 0 10px 0; font-size: 1.2rem; color: #4ade80; }
-        .info { font-size: 0.85rem; margin-bottom: 10px; color: #aaa; }
-        
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 1.2rem;
+            color: #4ade80;
+        }
+
+        .info {
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            color: #aaa;
+        }
+
         .status-bar {
             margin-top: 10px;
             padding-top: 10px;
@@ -31,224 +50,321 @@
             font-family: monospace;
             font-size: 0.9rem;
         }
-        
-        #loading { color: #fbbf24; font-weight: bold; margin-bottom: 10px;}
-        
-        .legend { display: flex; gap: 10px; margin-top: 5px; font-size: 0.8rem; }
-        .dot { width: 10px; height: 10px; display: inline-block; border-radius: 50%; }
+
+        #loading {
+            color: #fbbf24;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .legend {
+            display: flex;
+            gap: 10px;
+            margin-top: 5px;
+            font-size: 0.8rem;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            display: inline-block;
+            border-radius: 50%;
+        }
     </style>
 </head>
+
 <body>
 
-<div id="ui-layer">
-    <h1>N-Queens Viewer (N=1M)</h1>
-    
-    <div id="loading">Loading solution...</div>
+    <div id="ui-layer">
+        <h1>N-Queens Viewer (N=1M)</h1>
 
-    <div class="status-bar">
-        <div>N Size: <span id="nSize">-</span></div>
-        <div>Zoom: <span id="zoomLevel">100%</span></div>
-        <div style="margin-top:5px; color:#4ade80">Cursor Position:</div>
-        <div id="hoverCoords">Row: -, Col: -</div>
+        <div id="loading">Loading solution...</div>
+
+        <div class="status-bar">
+            <div>N Size: <span id="nSize">-</span></div>
+            <div>Zoom: <span id="zoomLevel">100%</span></div>
+            <div style="margin-top:5px; color:#4ade80">Cursor Position:</div>
+            <div id="hoverCoords">Row: -, Col: -</div>
+        </div>
+
+        <div class="legend">
+            <div><span class="dot" style="background:#ef4444"></span> Queen</div>
+            <div style="color:#666; font-size:0.7rem;">(Pinch to zoom, Drag to pan)</div>
+        </div>
     </div>
-    
-    <div class="legend">
-        <div><span class="dot" style="background:#ef4444"></span> Queen</div>
-        <div style="color:#666; font-size:0.7rem;">(Scroll to zoom, Drag to pan)</div>
-    </div>
-</div>
 
-<canvas id="board"></canvas>
+    <canvas id="board"></canvas>
 
-<script>
-    const DATA_FILE_URL = 'solution.txt'; 
+    <script>
+        const DATA_FILE_URL = 'solution.txt';
 
-    const canvas = document.getElementById('board');
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }); 
-    const loadingDiv = document.getElementById('loading');
-    
-    const elNSize = document.getElementById('nSize');
-    const elZoom = document.getElementById('zoomLevel');
-    const elCoords = document.getElementById('hoverCoords');
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+        const loadingDiv = document.getElementById('loading');
 
-    let queens = null;
-    let N = 0;
-    
-    let camera = { x: 0, y: 0, zoom: 20 }; 
-    let isDragging = false;
-    let lastMouse = { x: 0, y: 0 };
-    let mousePos = { x: 0, y: 0 };
-    let animationFrameId = null;
+        const elNSize = document.getElementById('nSize');
+        const elZoom = document.getElementById('zoomLevel');
+        const elCoords = document.getElementById('hoverCoords');
 
-    let offscreenBuffer = null;
-    let offscreenData32 = null;
-    let canvasWidth = 0;
-    let canvasHeight = 0;
+        let queens = null;
+        let N = 0;
 
-    function resize() {
-        canvasWidth = window.innerWidth;
-        canvasHeight = window.innerHeight;
-        canvas.width = canvasWidth;
-        canvas.height = canvasHeight;
-        
-        const imgData = ctx.createImageData(canvasWidth, canvasHeight);
-        offscreenBuffer = imgData;
-        offscreenData32 = new Uint32Array(imgData.data.buffer);
-        
-        requestDraw();
-    }
-    window.addEventListener('resize', resize);
-    resize();
+        let camera = { x: 0, y: 0, zoom: 20 };
+        let isDragging = false;
+        let lastMouse = { x: 0, y: 0 };
+        let mousePos = { x: 0, y: 0 };
+        let animationFrameId = null;
 
-    function requestDraw() {
-        if (!animationFrameId) {
-            animationFrameId = requestAnimationFrame(draw);
-        }
-    }
+        let offscreenBuffer = null;
+        let offscreenData32 = null;
+        let canvasWidth = 0;
+        let canvasHeight = 0;
 
-    async function loadData() {
-        try {
-            loadingDiv.textContent = "Loading data... (approx. 6.9MB)";
-            
-            const response = await fetch(DATA_FILE_URL);
-            
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
+        let lastTouchDist = 0;
+        let isPinching = false;
 
-            const text = await response.text();
-            
-            loadingDiv.textContent = "Parsing data...";
-            setTimeout(() => {
-                const rawData = text.trim().split(/[\r\n, ]+/);
-                queens = new Int32Array(rawData.length);
-                
-                for(let i=0; i<rawData.length; i++) {
-                    queens[i] = parseInt(rawData[i], 10);
-                }
-                
-                N = queens.length;
-                elNSize.textContent = N.toLocaleString();
-                
-                loadingDiv.style.display = 'none';
-                
-                camera.x = 20; 
-                camera.y = 20;
-                requestDraw();
-            }, 50);
+        function resize() {
+            canvasWidth = window.innerWidth;
+            canvasHeight = window.innerHeight;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
 
-        } catch (e) {
-            loadingDiv.textContent = "❌ Load failed: " + e.message;
-            loadingDiv.style.color = "#ef4444";
-        }
-    }
+            const imgData = ctx.createImageData(canvasWidth, canvasHeight);
+            offscreenBuffer = imgData;
+            offscreenData32 = new Uint32Array(imgData.data.buffer);
 
-    loadData();
-
-    canvas.addEventListener('mousedown', e => { isDragging = true; lastMouse = { x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; });
-    window.addEventListener('mouseup', () => { isDragging = false; canvas.style.cursor = 'grab'; });
-    
-    canvas.addEventListener('mousemove', e => {
-        const rect = canvas.getBoundingClientRect();
-        mousePos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        
-        if (N > 0) {
-            const gridX = Math.floor((mousePos.x - camera.x) / camera.zoom);
-            const gridY = Math.floor((mousePos.y - camera.y) / camera.zoom);
-            if (gridX >= 0 && gridX < N && gridY >= 0 && gridY < N) {
-                let info = `Row: ${gridY.toLocaleString()}, Col: ${gridX.toLocaleString()}`;
-                if (queens[gridY] === gridX) info += " (QUEEN)";
-                elCoords.textContent = info;
-            }
-        }
-
-        if (isDragging) {
-            const dx = (e.clientX - lastMouse.x) | 0;
-            const dy = (e.clientY - lastMouse.y) | 0;
-            camera.x += dx;
-            camera.y += dy;
-            lastMouse = { x: e.clientX, y: e.clientY };
             requestDraw();
         }
-    });
+        window.addEventListener('resize', resize);
+        resize();
 
-    canvas.addEventListener('wheel', e => {
-        e.preventDefault();
-        const zoomSpeed = 0.15;
-        const oldZoom = camera.zoom;
-        let newZoom = e.deltaY < 0 ? oldZoom * (1 + zoomSpeed) : oldZoom / (1 + zoomSpeed);
-        newZoom = Math.max(0.0001, Math.min(newZoom, 200));
-
-        const mouseWorldX = (mousePos.x - camera.x) / oldZoom;
-        const mouseWorldY = (mousePos.y - camera.y) / oldZoom;
-
-        camera.x = mousePos.x - (mouseWorldX * newZoom);
-        camera.y = mousePos.y - (mouseWorldY * newZoom);
-        camera.zoom = newZoom;
-        
-        elZoom.textContent = newZoom < 0.01 ? newZoom.toExponential(1) : Math.round(newZoom * 100 / 20) + "%";
-        requestDraw();
-    }, { passive: false });
-
-    function draw() {
-        animationFrameId = null;
-        if (!queens || N === 0) {
-            ctx.fillStyle = "#111";
-            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-            return;
-        }
-
-        const zoom = camera.zoom;
-        const camX = camera.x;
-        const camY = camera.y;
-
-        if (zoom < 0.8) renderPoints(camX, camY, zoom);
-        else renderShapes(camX, camY, zoom);
-
-        ctx.strokeStyle = "#4ade80";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(camX, camY, N * zoom, N * zoom);
-    }
-
-    function renderPoints(camX, camY, zoom) {
-        const bgColor = 0xFF111111; 
-        const queenColor = 0xFF4444EF; 
-        offscreenData32.fill(bgColor);
-
-        const startRow = Math.max(0, Math.floor(-camY / zoom));
-        const endRow = Math.min(N, Math.ceil((canvasHeight - camY) / zoom) + 1);
-
-        for (let r = startRow; r < endRow; r++) {
-            const c = queens[r];
-            const px = (camX + c * zoom) | 0;
-            const py = (camY + r * zoom) | 0;
-            if (px >= 0 && px < canvasWidth && py >= 0 && py < canvasHeight) {
-                offscreenData32[py * canvasWidth + px] = queenColor;
+        function requestDraw() {
+            if (!animationFrameId) {
+                animationFrameId = requestAnimationFrame(draw);
             }
         }
-        ctx.putImageData(offscreenBuffer, 0, 0);
-    }
 
-    function renderShapes(camX, camY, zoom) {
-        ctx.fillStyle = "#111";
-        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+        async function loadData() {
+            try {
+                loadingDiv.textContent = "Loading data... (approx. 6.9MB)";
 
-        const startRow = Math.max(0, Math.floor(-camY / zoom));
-        const endRow = Math.min(N, Math.ceil((canvasHeight - camY) / zoom) + 1);
-        const padding = zoom > 5 ? zoom * 0.1 : 0;
-        const boxSize = Math.max(1, zoom - padding * 2);
+                const response = await fetch(DATA_FILE_URL);
 
-        ctx.fillStyle = "#ef4444";
-        ctx.beginPath();
-        for (let r = startRow; r < endRow; r++) {
-            const c = queens[r];
-            const screenX = camX + c * zoom;
-            if (screenX < -zoom || screenX > canvasWidth) continue;
-            const screenY = camY + r * zoom;
-            ctx.rect(screenX + padding, screenY + padding, boxSize, boxSize);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const text = await response.text();
+
+                loadingDiv.textContent = "Parsing data...";
+                setTimeout(() => {
+                    const rawData = text.trim().split(/[\r\n, ]+/);
+                    queens = new Int32Array(rawData.length);
+
+                    for (let i = 0; i < rawData.length; i++) {
+                        queens[i] = parseInt(rawData[i], 10);
+                    }
+
+                    N = queens.length;
+                    elNSize.textContent = N.toLocaleString();
+
+                    loadingDiv.style.display = 'none';
+
+                    camera.x = 20;
+                    camera.y = 20;
+                    requestDraw();
+                }, 50);
+
+            } catch (e) {
+                loadingDiv.textContent = "❌ Load failed: " + e.message;
+                loadingDiv.style.color = "#ef4444";
+            }
         }
-        ctx.fill();
-    }
-</script>
+
+        loadData();
+
+        canvas.addEventListener('mousedown', e => { isDragging = true; lastMouse = { x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; });
+        window.addEventListener('mouseup', () => { isDragging = false; canvas.style.cursor = 'grab'; });
+
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            mousePos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+            if (N > 0) {
+                const gridX = Math.floor((mousePos.x - camera.x) / camera.zoom);
+                const gridY = Math.floor((mousePos.y - camera.y) / camera.zoom);
+                if (gridX >= 0 && gridX < N && gridY >= 0 && gridY < N) {
+                    let info = `Row: ${gridY.toLocaleString()}, Col: ${gridX.toLocaleString()}`;
+                    if (queens[gridY] === gridX) info += " (QUEEN)";
+                    elCoords.textContent = info;
+                }
+            }
+
+            if (isDragging) {
+                const dx = (e.clientX - lastMouse.x) | 0;
+                const dy = (e.clientY - lastMouse.y) | 0;
+                camera.x += dx;
+                camera.y += dy;
+                lastMouse = { x: e.clientX, y: e.clientY };
+                requestDraw();
+            }
+        });
+
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            const zoomSpeed = 0.15;
+            const oldZoom = camera.zoom;
+            let newZoom = e.deltaY < 0 ? oldZoom * (1 + zoomSpeed) : oldZoom / (1 + zoomSpeed);
+            newZoom = Math.max(0.0001, Math.min(newZoom, 200));
+
+            const mouseWorldX = (mousePos.x - camera.x) / oldZoom;
+            const mouseWorldY = (mousePos.y - camera.y) / oldZoom;
+
+            camera.x = mousePos.x - (mouseWorldX * newZoom);
+            camera.y = mousePos.y - (mouseWorldY * newZoom);
+            camera.zoom = newZoom;
+
+            elZoom.textContent = newZoom < 0.01 ? newZoom.toExponential(1) : Math.round(newZoom * 100 / 20) + "%";
+            requestDraw();
+        }, { passive: false });
+
+        function getTouchDist(t1, t2) {
+            const dx = t1.clientX - t2.clientX;
+            const dy = t1.clientY - t2.clientY;
+            return Math.hypot(dx, dy);
+        }
+
+        function getTouchCenter(t1, t2) {
+            return {
+                x: (t1.clientX + t2.clientX) / 2,
+                y: (t1.clientY + t2.clientY) / 2
+            };
+        }
+
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            } else if (e.touches.length === 2) {
+                isDragging = false;
+                isPinching = true;
+                lastTouchDist = getTouchDist(e.touches[0], e.touches[1]);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+
+            if (e.touches.length === 1 && isDragging) {
+                // --- 單指 Pan ---
+                const t = e.touches[0];
+                const dx = (t.clientX - lastMouse.x) | 0;
+                const dy = (t.clientY - lastMouse.y) | 0;
+
+                camera.x += dx;
+                camera.y += dy;
+                lastMouse = { x: t.clientX, y: t.clientY };
+                requestDraw();
+
+            } else if (e.touches.length === 2 && isPinching) {
+                const dist = getTouchDist(e.touches[0], e.touches[1]);
+                const center = getTouchCenter(e.touches[0], e.touches[1]);
+
+                const zoomFactor = dist / lastTouchDist;
+
+                const oldZoom = camera.zoom;
+                let newZoom = oldZoom * zoomFactor;
+
+                newZoom = Math.max(0.0001, Math.min(newZoom, 200));
+
+                const rect = canvas.getBoundingClientRect();
+                const centerRelX = center.x - rect.left;
+                const centerRelY = center.y - rect.top;
+
+                const worldX = (centerRelX - camera.x) / oldZoom;
+                const worldY = (centerRelY - camera.y) / oldZoom;
+
+                camera.x = centerRelX - (worldX * newZoom);
+                camera.y = centerRelY - (worldY * newZoom);
+                camera.zoom = newZoom;
+
+                lastTouchDist = dist;
+
+                elZoom.textContent = newZoom < 0.01 ? newZoom.toExponential(1) : Math.round(newZoom * 100 / 20) + "%";
+                requestDraw();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', e => {
+            isDragging = false;
+            isPinching = false;
+
+            if (e.touches.length === 1) {
+                isDragging = true;
+                lastMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        });
+
+        function draw() {
+            animationFrameId = null;
+            if (!queens || N === 0) {
+                ctx.fillStyle = "#111";
+                ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+                return;
+            }
+
+            const zoom = camera.zoom;
+            const camX = camera.x;
+            const camY = camera.y;
+
+            if (zoom < 0.8) renderPoints(camX, camY, zoom);
+            else renderShapes(camX, camY, zoom);
+
+            ctx.strokeStyle = "#4ade80";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(camX, camY, N * zoom, N * zoom);
+        }
+
+        function renderPoints(camX, camY, zoom) {
+            const bgColor = 0xFF111111;
+            const queenColor = 0xFF4444EF;
+            offscreenData32.fill(bgColor);
+
+            const startRow = Math.max(0, Math.floor(-camY / zoom));
+            const endRow = Math.min(N, Math.ceil((canvasHeight - camY) / zoom) + 1);
+
+            for (let r = startRow; r < endRow; r++) {
+                const c = queens[r];
+                const px = (camX + c * zoom) | 0;
+                const py = (camY + r * zoom) | 0;
+                if (px >= 0 && px < canvasWidth && py >= 0 && py < canvasHeight) {
+                    offscreenData32[py * canvasWidth + px] = queenColor;
+                }
+            }
+            ctx.putImageData(offscreenBuffer, 0, 0);
+        }
+
+        function renderShapes(camX, camY, zoom) {
+            ctx.fillStyle = "#111";
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            const startRow = Math.max(0, Math.floor(-camY / zoom));
+            const endRow = Math.min(N, Math.ceil((canvasHeight - camY) / zoom) + 1);
+            const padding = zoom > 5 ? zoom * 0.1 : 0;
+            const boxSize = Math.max(1, zoom - padding * 2);
+
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            for (let r = startRow; r < endRow; r++) {
+                const c = queens[r];
+                const screenX = camX + c * zoom;
+                if (screenX < -zoom || screenX > canvasWidth) continue;
+                const screenY = camY + r * zoom;
+                ctx.rect(screenX + padding, screenY + padding, boxSize, boxSize);
+            }
+            ctx.fill();
+        }
+    </script>
 </body>
+
 </html>
